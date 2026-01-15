@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panda Manager v22.28</title>
+    
+    <script>
+        window.onerror = function(message, source, lineno, colno, error) {
+            const errorBox = document.createElement('div');
+            errorBox.style.cssText = 'position:fixed;top:0;left:0;width:100%;background:#fee2e2;color:#991b1b;padding:1rem;z-index:9999;border-bottom:2px solid #ef4444;font-family:sans-serif;direction:rtl;';
+            errorBox.innerHTML = `<strong>שגיאת מערכת:</strong> ${message} <br><small>${source}:${lineno}</small>`;
+            document.body.prepend(errorBox);
+        };
+    </script>
+
+    <!-- Google Fonts Support -->
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;700&family=Heebo:wght@300;400;500;700&family=Assistant:wght@300;400;500;700&family=Varela+Round&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['var(--font-family)', 'sans-serif'] },
+                    colors: { 
+                        primary: { DEFAULT: 'var(--primary-color)', 50: 'var(--primary-50)', 600: 'var(--primary-color)' },
+                        appBg: 'var(--app-bg)',
+                        cardBg: 'var(--card-bg)',
+                        sidebarBg: 'var(--sidebar-bg)',
+                        appText: 'var(--app-text)'
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.4s ease-out',
+                        'slide-up': 'slideUp 0.4s ease-out',
+                        'pulse-slow': 'pulse 3s infinite',
+                    },
+                    keyframes: {
+                        fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+                        slideUp: { '0%': { transform: 'translateY(20px)', opacity: '0' }, '100%': { transform: 'translateY(0)', opacity: '1' } }
+                    }
+                }
+            }
+        }
+    </script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        :root { 
+            --primary-color: #4f46e5; 
+            --primary-50: #eef2ff;
+            --app-bg: #f8fafc;
+            --card-bg: #ffffff;
+            --sidebar-bg: #ffffff;
+            --app-text: #1e293b;
+            --font-family: 'Rubik';
+            --base-font-size: 16px;
+        }
+        body { 
+            background-color: var(--app-bg); 
+            font-family: var(--font-family), sans-serif;
+            font-size: var(--base-font-size);
+            color: var(--app-text);
+            transition: all 0.3s ease;
+        }
+        .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.8); }
+        .pie-chart { width: 220px; height: 220px; border-radius: 50%; background: conic-gradient(var(--c1) var(--p1), var(--c2) var(--p1) var(--p2), var(--c3) var(--p2) 100%); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hover-lift { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .hover-lift:hover { transform: translateY(-5px); }
+        .health-pattern { background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.1) 10px, rgba(255,255,255,0.1) 20px); background-size: 28px 28px; animation: move-stripes 2s linear infinite; }
+        @keyframes move-stripes { from { background-position: 0 0; } to { background-position: 56px 0; } }
+    </style>
+</head>
+<body class="antialiased h-screen overflow-hidden flex">
+
+    <div id="root" class="w-full h-full"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- GLOBAL CONSTANTS ---
+        const STORAGE_KEY = 'panda_manager_v22_data';
+        const CONFIG_KEY = 'panda_manager_v22_config';
+        const ACTIVITY_KEY = 'panda_manager_v22_activity';
+
+        const CODE_LANGUAGES = ['JavaScript', 'Python', 'TypeScript', 'HTML/CSS', 'PHP', 'Go', 'Rust', 'C#', 'Java'];
+        const AI_MODELS = ['GPT-4o', 'Claude 3.5 Sonnet', 'Gemini 1.5 Pro', 'Llama 3'];
+        const DEV_QUOTES = [
+            "הקוד הוא כמו הומור. אם צריך להסביר אותו, הוא לא טוב.",
+            "תקן את הגורם, לא את הסימפטום.",
+            "פשטות היא נשמתה של היעילות.",
+            "קוד שנמחק הוא קוד שנופה מבאגים."
+        ];
+        const NEW_SYSTEM_CHECKLIST = [
+            "מילוי תיאור מערכת מפורט",
+            "בחירת פלטפורמות וטכנולוגיות",
+            "הוספת קישורי שיגור מהיר",
+            "תיעוד קבצי מקור",
+            "הזנת מפתחות API וסודות"
+        ];
+
+        const DEFAULT_CONFIG = {
+            appName: 'Panda Manager', slogan: 'ניהול פיתוח חכם', copyright: '© 2024 Panda Development', 
+            primaryColor: '#4f46e5', appBg: '#f8fafc', cardBg: '#ffffff', sidebarBg: '#ffffff', appText: '#1e293b',
+            fontFamily: 'Rubik', fontSize: 16, logo: null,
+            labels: {
+                menuDash: 'לוח בקרה', menuList: 'רשימת מערכות', menuSettings: 'הגדרות',
+                titleDash: 'לוח בקרה ראשי', titleList: 'ניהול מערכות', titleSettings: 'הגדרות מתקדמות',
+                headerSlogan: 'סקירה מקיפה של ביצועים ומשימות',
+                btnSave: 'שמור שינויים', btnCancel: 'ביטול', btnDelete: 'מחק מערכת', btnAdd: 'הוסף',
+                lblSysName: 'שם המערכת', lblStatus: 'סטטוס', lblAppUrl: 'כתובת האפליקציה', lblAccount: 'חשבון משויך',
+                lblDesc: 'תיאור המערכת', lblPlatforms: 'פלטפורמות', lblPublic: 'ציבורי (PandaFolio)',
+                txtNoData: 'אין נתונים להצגה', txtSearch: 'חיפוש מהיר...'
+            },
+            statusList: [{id:'active',label:'פעיל'},{id:'dev',label:'בפיתוח'},{id:'issue',label:'תקלה'},{id:'paused',label:'מושהה'}],
+            platformList: [{id:'GitHub',label:'GitHub'},{id:'Vercel',label:'Vercel'},{id:'Firebase',label:'Firebase'},{id:'AI Studio',label:'Google AI Studio'},{id:'Base44',label:'Base44'},{id:'AI',label:'AI'},{id:'Code',label:'שפת קוד'},{id:'Other',label:'אחר'}],
+            cloudProvider: 'none', googleScriptUrl: '', firebaseConfig: ''
+        };
+
+        const INITIAL_DEMO = {
+            id: 'demo-1', name: 'מערכת פנדה', desc: 'מערכת ניהול פרויקטים חכמה עם תצוגת דשבורד מלאה.', appUrl: 'https://panda.io', status: 'active', account: 'owner@panda.com',
+            platforms: [{type:'GitHub', url:'https://github.com/panda'}, {type:'AI', url:'', model:'GPT-4o'}],
+            tasks: [{id:'t1', text:'סיים אפיון', done:true, dueDate:''}, {id:'t2', text:'עצב דף נחיתה', done:false, dueDate:''}],
+            files: ['app.js', 'readme.md'], credentials: [], apiKeys: [], isPublic: true, lastUpdated: new Date().toISOString(), progress: 50
+        };
+
+        // --- UI HELPERS ---
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const iconData = window.lucide?.icons?.[name];
+            if (!iconData) return null;
+            return (
+                <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {iconData.map((c, i) => React.createElement(c[0], { ...c[1], key: i }))}
+                </svg>
+            );
+        };
+
+        const StatusBadge = ({ status, statusList = [] }) => {
+            const statusObj = statusList.find(s => s.id === status) || { label: status };
+            const colors = { active: 'bg-green-100 text-green-700', dev: 'bg-indigo-100 text-indigo-700', testing: 'bg-purple-100 text-purple-700', issue: 'bg-red-100 text-red-700', paused: 'bg-gray-100 text-gray-700' };
+            return <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${colors[status] || 'bg-slate-100 text-slate-600'}`}>{statusObj.label}</span>;
+        };
+
+        // --- SUB-COMPONENTS ---
+
+        const MiniCalendar = ({ systems }) => {
+            const now = new Date();
+            const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            const today = now.getDate();
+            const hasDeadline = (day) => {
+                const dateStr = `${now.getFullYear()}-${(now.getMonth()+1).toString().padStart(2,'0')}-${day.toString().padStart(2,'0')}`;
+                return systems.some(s => s.tasks?.some(t => t.dueDate === dateStr && !t.done));
+            };
+            return (
+                <div className="p-5 rounded-2xl shadow-sm border border-slate-100 h-full" style={{backgroundColor: 'var(--card-bg)'}}>
+                    <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2 text-sm font-bold uppercase"><Icon name="Calendar" size={14}/> לוח שנה</h4>
+                    <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
+                        {['א','ב','ג','ד','ה','ו','ש'].map(d=><span key={d} className="text-slate-400 font-bold">{d}</span>)}
+                        {Array.from({length: daysInMonth}, (_, i) => i + 1).map(d => (
+                            <div key={d} className={`aspect-square flex items-center justify-center rounded-lg relative ${d === today ? 'bg-primary-600 text-white shadow-sm font-bold' : 'text-slate-600'}`}>
+                                {d} {hasDeadline(d) && <div className="absolute bottom-1 w-1 h-1 rounded-full bg-red-500"></div>}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const ActivityFeed = ({ activities }) => (
+            <div className="h-full flex flex-col">
+                <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2 text-sm font-bold uppercase"><Icon name="Activity" size={14}/> עדכונים אחרונים</h4>
+                <div className="flex-1 overflow-y-auto space-y-4 pr-1 scrollbar-hide">
+                    {activities.length === 0 && <p className="text-xs text-slate-400 text-center py-4">אין פעילות מתועדת.</p>}
+                    {activities.map(log => (
+                        <div key={log.id} className="flex gap-3 text-xs animate-fade-in">
+                            <div className={`w-2 h-2 mt-1 rounded-full flex-shrink-0 ${log.type==='error'?'bg-red-500':log.type==='success'?'bg-green-500':'bg-blue-400'}`}></div>
+                            <div><p className="text-slate-700 leading-tight font-medium">{log.text}</p><span className="text-[9px] text-slate-400">{new Date(log.time).toLocaleTimeString('he-IL', {hour:'2-digit', minute:'2-digit'})}</span></div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        const HealthGauge = ({ systems }) => {
+            const total = systems.length || 1;
+            const active = systems.filter(s => s.status === 'active').length;
+            const issues = systems.filter(s => s.status === 'issue').length;
+            let health = systems.length === 0 ? 100 : Math.max(0, Math.min(100, Math.round(((active / total) * 100) - (issues * 15))));
+            const color = health > 75 ? 'bg-green-500' : health > 40 ? 'bg-yellow-500' : 'bg-red-500';
+            return (
+                <div className="bg-slate-900 text-white p-5 rounded-2xl shadow-lg relative overflow-hidden group">
+                    <div className="relative z-10 flex justify-between items-end">
+                        <div><h4 className="text-slate-400 text-[10px] font-bold uppercase mb-1">מד בריאות</h4><div className="text-3xl font-bold">{health}%</div></div>
+                        <div className={`p-2 rounded-xl bg-white/10 ${health > 60 ? 'text-green-400' : 'text-red-400'}`}><Icon name="HeartPulse" size={24} /></div>
+                    </div>
+                    <div className="w-full h-2 bg-slate-800 rounded-full mt-4 overflow-hidden"><div className={`h-full ${color} health-pattern transition-all duration-1000`} style={{width: `${health}%`}}></div></div>
+                </div>
+            );
+        };
+
+        const Dashboard = ({ systems, searchTerm, setSearchTerm, setEditingSystem, config, dailyQuote, logActivity, activities }) => {
+            const active = systems.filter(s => s.status === 'active').length;
+            const dev = systems.filter(s => s.status === 'dev').length;
+            const total = systems.length || 1;
+            const p1 = (active / total) * 100;
+            const p2 = p1 + (dev / total) * 100;
+            
+            const reactCount = systems.filter(s => s.platforms?.some(p => p.type === 'GitHub' || p.type === 'Vercel' || p.type === 'React')).length;
+            const aiCount = systems.filter(s => s.platforms?.some(p => p.type === 'AI' || p.type === 'AI Studio')).length;
+            const pp1 = (reactCount / total) * 100;
+            const pp2 = pp1 + (aiCount / total) * 100;
+
+            return (
+                <div className="space-y-6 pb-10 animate-fade-in">
+                    <div className="flex gap-4">
+                        <div className="flex-1 relative">
+                            <input placeholder={config.labels.txtSearch} value={searchTerm} onChange={e=>setSearchTerm(e.target.value)} className="w-full pl-4 pr-10 py-3 rounded-xl border-none shadow-sm focus:ring-2 focus:ring-primary-500 transition-all" style={{backgroundColor: 'var(--card-bg)'}} />
+                            <Icon name="Search" className="absolute top-3 right-3 text-slate-400" size={18}/>
+                        </div>
+                        <button onClick={()=>setEditingSystem({})} className="px-6 py-2 bg-primary text-white rounded-xl shadow-lg flex items-center gap-2 font-bold text-sm hover:opacity-90 hover-lift" style={{backgroundColor: config.primaryColor}}>
+                            <Icon name="Plus" size={20}/> {config.labels.btnAdd}
+                        </button>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        {[ {l:'סה"כ',v:systems.length,i:'Database',c:'from-blue-500 to-blue-600'}, {l:'פעיל',v:active,i:'Zap',c:'from-green-500 to-green-600'}, {l:'פיתוח',v:dev,i:'Code2',c:'from-purple-500 to-purple-600'}, {l:'תקלות',v:systems.filter(s=>s.status==='issue').length,i:'AlertCircle',c:'from-red-500 to-red-600'} ].map((card,idx)=>(
+                            <div key={idx} className={`bg-gradient-to-br ${card.c} p-6 rounded-2xl shadow-lg text-white hover-lift group flex justify-between items-center cursor-default`}>
+                                <div><p className="text-white/80 text-xs font-bold mb-1">{card.l}</p><h3 className="text-3xl font-bold">{card.v}</h3></div>
+                                <div className="p-2 bg-white/20 rounded-xl transition-all group-hover:scale-110 group-hover:rotate-12"><Icon name={card.i} size={24} /></div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div className="lg:col-span-2 flex flex-col gap-6">
+                            <div className="grid grid-cols-2 gap-6">
+                                <HealthGauge systems={systems} />
+                                <div className="flex gap-3">
+                                    <button onClick={()=>window.open('https://github.com')} className="flex-1 bg-slate-800 text-white rounded-xl flex flex-col items-center justify-center gap-1 font-bold text-xs hover:bg-slate-900 transition-colors shadow-sm"><Icon name="Github" size={18}/> GitHub</button>
+                                    <button onClick={()=>window.open('https://vercel.com')} className="flex-1 bg-black text-white rounded-xl flex flex-col items-center justify-center gap-1 font-bold text-xs hover:opacity-80 transition-opacity shadow-sm"><Icon name="Zap" size={18}/> Vercel</button>
+                                    <button onClick={()=>logActivity("בוצע רענון נתונים")} className="w-12 bg-white border border-slate-200 rounded-xl flex items-center justify-center text-slate-400 hover:text-primary-600 transition-all shadow-sm"><Icon name="RefreshCw" size={18}/></button>
+                                </div>
+                            </div>
+                            <div className="flex flex-col gap-6">
+                                <div className="p-10 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-around hover-lift transition-all" style={{backgroundColor: 'var(--card-bg)'}}>
+                                    <div className="pie-chart shadow-2xl transition-all" style={{'--c1': '#22c55e', '--c2': config.primaryColor, '--c3': '#e2e8f0', '--p1': `${p1}%`, '--p2': `${p2}%`}}></div>
+                                    <div className="space-y-2 min-w-[150px]"><h4 className="font-bold text-xl mb-3 border-b pb-1 text-slate-700 uppercase">סטטוסים</h4>
+                                        <div className="flex items-center gap-2 text-sm"><div className="w-3 h-3 rounded-full bg-green-500"></div> פעיל ({Math.round(p1)}%)</div>
+                                        <div className="flex items-center gap-2 text-sm"><div className="w-3 h-3 rounded-full" style={{background: config.primaryColor}}></div> פיתוח ({Math.round(p2-p1)}%)</div>
+                                    </div>
+                                </div>
+                                <div className="p-10 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-around hover-lift transition-all" style={{backgroundColor: 'var(--card-bg)'}}>
+                                    <div className="pie-chart shadow-2xl transition-all" style={{'--c1': '#3b82f6', '--c2': '#a855f7', '--c3': '#e2e8f0', '--p1': `${pp1}%`, '--p2': `${pp2}%`}}></div>
+                                    <div className="space-y-2 min-w-[150px]"><h4 className="font-bold text-xl mb-3 border-b pb-1 text-slate-700 uppercase">טכנולוגיה</h4>
+                                        <div className="flex items-center gap-2 text-sm"><div className="w-3 h-3 rounded-full bg-blue-500"></div> React/Git ({Math.round(pp1)}%)</div>
+                                        <div className="flex items-center gap-2 text-sm"><div className="w-3 h-3 rounded-full bg-purple-500"></div> AI/Others ({Math.round(pp2-pp1)}%)</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex flex-col gap-6 h-full">
+                            <div className="p-5 rounded-2xl shadow-sm border border-slate-100 h-[300px] overflow-hidden flex flex-col" style={{backgroundColor: 'var(--card-bg)'}}>
+                                <ActivityFeed activities={activities} />
+                            </div>
+                            <div><MiniCalendar systems={systems} /></div>
+                            <div className="bg-slate-900 p-6 rounded-2xl text-white shadow-lg relative overflow-hidden font-medium italic text-sm">"{dailyQuote}"</div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const SettingsView = ({ config, setConfig }) => {
+            const [tab, setTab] = useState('branding');
+            const [newVal, setNewVal] = useState('');
+
+            const updateConfig = (key, value) => { setConfig(prev => ({...prev, [key]: value})); };
+            const updateLabel = (key, value) => { setConfig(prev => ({...prev, labels: {...prev.labels, [key]: value}})); };
+
+            return (
+                <div className="max-w-5xl mx-auto pb-20 animate-fade-in">
+                    <div className="flex gap-4 mb-6 border-b border-slate-200">
+                        {[ {id:'branding', l:'מיתוג ועיצוב'}, {id:'texts', l:'כל הטקסטים'}, {id:'lists', l:'ניהול רשימות'}, {id:'cloud', l:'חיבור ענן'} ].map(t => (
+                            <button key={t.id} onClick={()=>setTab(t.id)} className={`pb-3 px-2 text-sm font-bold border-b-2 transition-all ${tab===t.id?'border-primary-600 text-primary-600':'border-transparent text-slate-400'}`} style={tab===t.id?{color:config.primaryColor, borderColor:config.primaryColor} : {}}>{t.l}</button>
+                        ))}
+                    </div>
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 space-y-10" style={{backgroundColor: 'var(--card-bg)'}}>
+                        
+                        {tab === 'branding' && (
+                            <div className="space-y-8 animate-fade-in">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                    <div className="space-y-4">
+                                        <h4 className="font-bold text-slate-700 border-b pb-2 uppercase text-xs tracking-wider">זהות המותג</h4>
+                                        <div className="flex items-center gap-6">
+                                            <div className="w-20 h-20 rounded-2xl bg-slate-100 border-2 border-dashed flex items-center justify-center overflow-hidden relative group">
+                                                {config.logo ? <img src={config.logo} className="w-full h-full object-cover" /> : <Icon name="Image" className="text-slate-300" />}
+                                                <input type="file" onChange={e=>{const f=e.target.files[0]; if(f){const r=new FileReader(); r.onloadend=()=>updateConfig('logo', r.result); r.readAsDataURL(f)}}} className="absolute inset-0 opacity-0 cursor-pointer"/>
+                                            </div>
+                                            <div className="flex-1 space-y-4">
+                                                <input value={config.appName} onChange={e=>updateConfig('appName', e.target.value)} placeholder="שם המערכת" className="w-full p-2 border rounded-lg text-sm font-bold"/>
+                                                <input value={config.slogan} onChange={e=>updateConfig('slogan', e.target.value)} placeholder="סלוגן" className="w-full p-2 border rounded-lg text-sm"/>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        <h4 className="font-bold text-slate-700 border-b pb-2 uppercase text-xs tracking-wider">טיפוגרפיה</h4>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase">פונט מערכת</label>
+                                                <select value={config.fontFamily} onChange={e=>updateConfig('fontFamily', e.target.value)} className="w-full p-2 border rounded-lg text-sm">
+                                                    <option value="Rubik">Rubik</option>
+                                                    <option value="Heebo">Heebo</option>
+                                                    <option value="Assistant">Assistant</option>
+                                                    <option value="Varela Round">Varela Round</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase">גודל טקסט ({config.fontSize}px)</label>
+                                                <input type="range" min="12" max="22" value={config.fontSize} onChange={e=>updateConfig('fontSize', parseInt(e.target.value))} className="w-full mt-2"/>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="space-y-4 pt-4 border-t">
+                                    <h4 className="font-bold text-slate-700 uppercase text-xs tracking-wider">ערכת צבעים</h4>
+                                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+                                        {[ {id:'primaryColor', l:'צבע ראשי'}, {id:'appBg', l:'רקע דף'}, {id:'cardBg', l:'רקע כרטיס'}, {id:'sidebarBg', l:'רקע תפריט'}, {id:'appText', l:'צבע טקסט'} ].map(c => (
+                                            <div key={c.id} className="flex flex-col items-center p-3 border rounded-xl bg-slate-50">
+                                                <label className="text-[10px] font-bold mb-2 uppercase">{c.l}</label>
+                                                <input type="color" value={config[c.id]} onChange={e=>updateConfig(c.id, e.target.value)} className="w-full h-8 rounded cursor-pointer"/>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {tab === 'texts' && (
+                            <div className="space-y-6 animate-fade-in">
+                                <h4 className="font-bold text-slate-700 border-b pb-2 uppercase text-xs tracking-wider">כל הטקסטים והלייבלים</h4>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 h-[50vh] overflow-y-auto pr-4 scrollbar-hide">
+                                    {Object.keys(config.labels).map(k => (
+                                        <div key={k} className="p-3 border rounded-xl bg-slate-50 space-y-1">
+                                            <label className="text-[9px] font-bold text-slate-400 uppercase">{k}</label>
+                                            <input value={config.labels[k]} onChange={e=>updateLabel(k, e.target.value)} className="w-full p-2 border rounded bg-white text-sm shadow-sm focus:ring-1 focus:ring-primary-500 transition-all"/>
+                                        </div>
+                                    ))}
+                                    <div className="p-3 border rounded-xl bg-slate-50 space-y-1 col-span-full">
+                                        <label className="text-[9px] font-bold text-slate-400 uppercase">זכויות יוצרים (פוטר)</label>
+                                        <input value={config.copyright} onChange={e=>updateConfig('copyright', e.target.value)} className="w-full p-2 border rounded bg-white text-sm"/>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {tab === 'lists' && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-10 animate-fade-in">
+                                <div className="space-y-4">
+                                    <h4 className="font-bold text-slate-700 border-b pb-2 uppercase text-xs tracking-wider">ניהול סטטוסים</h4>
+                                    <div className="flex gap-2"><input value={newVal} onChange={e=>setNewVal(e.target.value)} className="flex-1 p-2 border rounded-lg text-sm shadow-inner" placeholder="סטטוס חדש..."/><button onClick={()=>{if(newVal){updateConfig('statusList', [...config.statusList,{id:newVal,label:newVal}]);setNewVal('')}}} className="bg-green-100 text-green-700 px-6 rounded font-bold text-xs hover:bg-green-200 transition-colors">הוסף</button></div>
+                                    <div className="flex flex-wrap gap-2">{config.statusList.map(s=>(<span key={s.id} className="bg-white border px-3 py-1 rounded-full text-xs flex items-center gap-2 shadow-sm">{s.label}<button onClick={()=>updateConfig('statusList', config.statusList.filter(x=>x.id!==s.id))} className="text-red-500 font-bold hover:scale-125 transition-transform">×</button></span>))}</div>
+                                </div>
+                                <div className="space-y-4">
+                                    <h4 className="font-bold text-slate-700 border-b pb-2 uppercase text-xs tracking-wider">ניהול פלטפורמות</h4>
+                                    <div className="flex gap-2"><input id="newPlat" className="flex-1 p-2 border rounded-lg text-sm shadow-inner" placeholder="פלטפורמה חדשה..."/><button onClick={()=>{const v=document.getElementById('newPlat').value; if(v){updateConfig('platformList', [...config.platformList,{id:v,label:v}]);document.getElementById('newPlat').value=''}}} className="bg-blue-100 text-blue-700 px-6 rounded font-bold text-xs hover:bg-blue-200 transition-colors">הוסף</button></div>
+                                    <div className="flex flex-wrap gap-2">{config.platformList.map(p=>(<span key={p.id} className="bg-white border px-3 py-1 rounded-full text-xs flex items-center gap-2 shadow-sm">{p.label}<button onClick={()=>updateConfig('platformList', config.platformList.filter(x=>x.id!==p.id))} className="text-red-500 font-bold hover:scale-125 transition-transform">×</button></span>))}</div>
+                                </div>
+                            </div>
+                        )}
+
+                        {tab === 'cloud' && (
+                            <div className="max-w-3xl space-y-8 animate-fade-in">
+                                <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 flex gap-4 items-center">
+                                    <Icon name="Info" className="text-blue-600"/>
+                                    <p className="text-xs text-blue-800 font-medium italic leading-relaxed">המידע תמיד נשמר בזיכרון המקומי (LocalStorage). הבחירה כאן היא עבור סנכרון נוסף וגיבוי חיצוני בלבד.</p>
+                                </div>
+                                <div className="grid grid-cols-2 gap-6">
+                                    <button onClick={()=>updateConfig('cloudProvider', 'google')} className={`p-8 border-2 rounded-2xl font-bold flex flex-col items-center gap-3 transition-all ${config.cloudProvider==='google'?'border-primary bg-primary-50 text-primary shadow-md scale-[1.02]':'border-slate-100 text-slate-400 hover:border-slate-200'}`}><Icon name="FileSpreadsheet" size={32}/>Google Sheets / GAS</button>
+                                    <button onClick={()=>updateConfig('cloudProvider', 'firebase')} className={`p-8 border-2 rounded-2xl font-bold flex flex-col items-center gap-3 transition-all ${config.cloudProvider==='firebase'?'border-primary bg-primary-50 text-primary shadow-md scale-[1.02]':'border-slate-100 text-slate-400 hover:border-slate-200'}`}><Icon name="Database" size={32}/>Firebase Realtime</button>
+                                </div>
+                                {config.cloudProvider === 'google' && (
+                                    <div className="animate-fade-in bg-slate-50 p-6 rounded-2xl space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase block">Script URL</label><input value={config.googleScriptUrl} onChange={e=>updateConfig('googleScriptUrl', e.target.value)} className="w-full p-3 border rounded-xl font-mono text-xs shadow-inner bg-white" placeholder="https://script.google.com/..."/></div>
+                                )}
+                                {config.cloudProvider === 'firebase' && (
+                                    <div className="animate-fade-in bg-slate-50 p-6 rounded-2xl space-y-2"><label className="text-[10px] font-bold text-slate-400 uppercase block">Config JSON</label><textarea value={config.firebaseConfig} onChange={e=>updateConfig('firebaseConfig', e.target.value)} className="w-full p-3 border rounded-xl font-mono text-xs h-32 shadow-inner bg-white" placeholder='{"apiKey": "...", ...}'/></div>
+                                )}
+                                {config.cloudProvider !== 'none' && (
+                                    <button onClick={()=>logActivity(`נסיון חיבור ל-${config.cloudProvider}...`)} className="w-full py-3 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 transition-colors shadow-lg">בדוק חיבור וסנכרן כעת</button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const SystemForm = ({ system, onClose, saveSystem, config, logActivity }) => {
+            const isNew = !system.id;
+            const initialTasks = useMemo(() => isNew ? NEW_SYSTEM_CHECKLIST.map(t=>({id:crypto.randomUUID(), text:t, done:false, dueDate:''})) : system.tasks || [], [isNew, system]);
+
+            const [data, setData] = useState(system.id ? system : {
+                name: '', desc: '', appUrl: '', status: config.statusList[0]?.id || 'active', account: '', 
+                platforms: [], links: [], tasks: initialTasks, files: [], sourceSaved: false, sourcePath: '', isPublic: false, credentials: [], apiKeys: [], techNotes: ''
+            });
+            
+            const [tab, setTab] = useState('general');
+            const [editFileIdx, setEditFileIdx] = useState(-1);
+            const [editingTaskIdx, setEditingTaskIdx] = useState(-1);
+            const [editCredIdx, setEditCredIdx] = useState(-1);
+            const [editKeyIdx, setEditKeyIdx] = useState(-1);
+            const [errors, setErrors] = useState({});
+            const taskInputRef = useRef(null);
+
+            const handleSave = () => {
+                const newErrors = {};
+                if (!data.name) newErrors.name = true;
+                if (!data.status) newErrors.status = true;
+                if (!data.appUrl) newErrors.appUrl = true;
+                if (!data.account) newErrors.account = true;
+                if (Object.keys(newErrors).length > 0) {
+                    setErrors(newErrors);
+                    logActivity("שגיאה: חובה למלא שדות חובה *", "error");
+                    setTab('general');
+                    return;
+                }
+                saveSystem(data);
+            };
+
+            const addTask = () => {
+                const val = taskInputRef.current?.value;
+                if(!val) return;
+                setData({...data, tasks: [...data.tasks, {id:crypto.randomUUID(), text:val, done:false, dueDate:''}]});
+                taskInputRef.current.value = '';
+            };
+
+            const togglePlatform = (id) => {
+                if (data.platforms.some(p => p.type === id)) setData({...data, platforms: data.platforms.filter(p => p.type !== id)});
+                else setData({...data, platforms: [...data.platforms, {type: id, url: '', model: AI_MODELS[0], language: CODE_LANGUAGES[0], customName: ''}]});
+            };
+
+            const allQuickLinks = useMemo(() => {
+                const l = [];
+                if(data.appUrl) l.push({t:config.labels.lblAppUrl, u:data.appUrl, i:'Globe'});
+                data.platforms?.forEach(p => p.url && l.push({t:p.type + (p.customName?': '+p.customName:''), u:p.url, i:'Zap'}));
+                return l;
+            }, [data, config]);
+
+            return (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="bg-white w-full max-w-5xl h-[85vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden animate-slide-up" style={{backgroundColor: 'var(--card-bg)'}}>
+                        <div className="flex-none p-5 border-b flex justify-between items-center bg-slate-50">
+                            <h3 className="text-xl font-bold">{data.id ? 'עריכת מערכת' : 'מערכת חדשה'}</h3>
+                            <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full transition-all"><Icon name="X"/></button>
+                        </div>
+                        
+                        <div className="flex px-6 border-b gap-4 bg-white overflow-x-auto scrollbar-hide">
+                            {[ {id:'general',l:'כללי'}, {id:'files',l:'קבצים'}, {id:'tasks',l:'משימות'}, {id:'launch',l:'שיגור מהיר'}, {id:'secrets',l:'סודות'} ].map(t => (
+                                <button key={t.id} onClick={()=>setTab(t.id)} className={`py-4 border-b-2 font-bold transition-all whitespace-nowrap ${tab===t.id?'border-primary-600 text-primary-600':'border-transparent text-slate-400'}`} style={tab===t.id?{color:config.primaryColor, borderColor:config.primaryColor}:{}}>{t.l}</button>
+                            ))}
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-8 bg-slate-50">
+                            {tab === 'general' && (
+                                <div className="space-y-6 animate-fade-in">
+                                    <div className="flex gap-4 text-right">
+                                        <div className="flex-1 relative pt-4 text-right"><label className={`text-[10px] font-bold absolute top-0 right-1 uppercase ${errors.name?'text-red-500':'text-slate-400'}`}>{config.labels.lblSysName} *</label><input value={data.name} onChange={e=>{setData({...data, name:e.target.value}); setErrors({...errors, name:false})}} className={`w-full p-3 border rounded-xl bg-white ${errors.name?'border-red-500 ring-2 ring-red-50':''}`}/></div>
+                                        <div className="w-1/3 relative pt-4 text-right"><label className={`text-[10px] font-bold absolute top-0 right-1 uppercase ${errors.status?'text-red-500':'text-slate-400'}`}>{config.labels.lblStatus} *</label><select value={data.status} onChange={e=>{setData({...data, status:e.target.value}); setErrors({...errors, status:false})}} className={`w-full p-3 border rounded-xl bg-white ${errors.status?'border-red-500':''}`}>{config.statusList.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
+                                    </div>
+                                    <div className="flex gap-4">
+                                        <div className="flex-1 relative pt-4"><label className={`text-[10px] font-bold absolute top-0 right-1 uppercase ${errors.appUrl?'text-red-500':'text-slate-400'}`}>{config.labels.lblAppUrl} *</label><input value={data.appUrl} onChange={e=>{setData({...data, appUrl:e.target.value}); setErrors({...errors, appUrl:false})}} className={`w-full p-3 border rounded-xl bg-white ${errors.appUrl?'border-red-500':''}`} placeholder="https://..."/></div>
+                                        <div className="flex-1 relative pt-4"><label className={`text-[10px] font-bold absolute top-0 right-1 uppercase ${errors.account?'text-red-500':'text-slate-400'}`}>{config.labels.lblAccount} *</label><input value={data.account} onChange={e=>{setData({...data, account:e.target.value}); setErrors({...errors, account:false})}} className={`w-full p-3 border rounded-xl bg-white ${errors.account?'border-red-500':''}`}/></div>
+                                    </div>
+                                    <div className="relative pt-4"><label className="text-[10px] font-bold text-slate-400 absolute top-0 right-1 uppercase">{config.labels.lblDesc}</label><textarea value={data.desc} onChange={e=>setData({...data, desc:e.target.value})} className="w-full p-3 border rounded-xl h-24 bg-white shadow-inner"/></div>
+                                    <div className="bg-white p-4 border rounded-xl shadow-sm">
+                                        <label className="text-[10px] font-bold text-slate-400 block mb-2 uppercase">{config.labels.lblPlatforms}</label>
+                                        <div className="flex flex-wrap gap-2 mb-4">{config.platformList.map(p=>(<button key={p.id} onClick={()=>togglePlatform(p.id)} className={`px-3 py-1 rounded-full border text-xs font-bold transition-all ${data.platforms.some(x=>x.type===p.id)?'bg-primary text-white shadow-md':'bg-white text-slate-600'}`} style={data.platforms.some(x=>x.type===p.id)?{backgroundColor:config.primaryColor, borderColor:config.primaryColor}:{}}>{p.label}</button>))}</div>
+                                        {data.platforms.map((p,i)=>(
+                                            <div key={i} className="flex gap-2 items-center bg-slate-50 p-2 rounded-lg border mb-2 animate-fade-in">
+                                                <span className="text-xs font-bold w-24 truncate">{p.type}</span>
+                                                {p.type === 'AI' && <select value={p.model} onChange={e=>{const n=[...data.platforms];n[i].model=e.target.value;setData({...data, platforms:n})}} className="border p-1 rounded text-[10px] bg-white">{AI_MODELS.map(m=><option key={m} value={m}>{m}</option>)}</select>}
+                                                {p.type === 'Code' && <select value={p.language} onChange={e=>{const n=[...data.platforms];n[i].language=e.target.value;setData({...data, platforms:n})}} className="border p-1 rounded text-[10px] bg-white">{CODE_LANGUAGES.map(l=><option key={l} value={l}>{l}</option>)}</select>}
+                                                {p.type === 'Other' && <input value={p.customName} onChange={e=>{const n=[...data.platforms];n[i].customName=e.target.value;setData({...data, platforms:n})}} placeholder="שם..." className="border p-1 rounded text-[10px] bg-white w-24"/>}
+                                                <input placeholder="URL" value={p.url} onChange={e=>{const n=[...data.platforms]; n[i].url=e.target.value; setData({...data, platforms:n})}} className="flex-1 border p-1 rounded text-[10px] bg-white transition-all focus:ring-1 focus:ring-primary-500 outline-none"/>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="flex justify-end pt-2"><label className="flex items-center gap-2 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100 cursor-pointer shadow-sm"><input type="checkbox" checked={data.isPublic} onChange={e=>setData({...data, isPublic:e.target.checked})} className="w-4 h-4 rounded accent-primary-600"/><span className="font-bold text-sm text-indigo-900">{config.labels.lblPublic}</span></label></div>
+                                </div>
+                            )}
+
+                            {tab === 'files' && (
+                                <div className="space-y-4 animate-fade-in">
+                                    <label className="flex items-center gap-2 font-bold cursor-pointer text-sm"><input type="checkbox" checked={data.sourceSaved} onChange={e=>setData({...data, sourceSaved:e.target.checked})} className="rounded"/> האם קוד המקור שמור?</label>
+                                    {data.sourceSaved && <input value={data.sourcePath} onChange={e=>setData({...data, sourcePath:e.target.value})} className="w-full border p-2 rounded bg-white shadow-inner transition-all focus:ring-1 focus:ring-primary-500 outline-none" placeholder="נתיב לשמירה..."/>}
+                                    <div className="flex gap-2 items-center"><label className="text-xs font-bold text-slate-400 uppercase ml-2">הוספת קובץ:</label><input id="fIn" className="flex-1 border p-2 rounded bg-white shadow-inner outline-none transition-all focus:ring-1 focus:ring-primary-500" placeholder="שם קובץ..."/><button onClick={()=>{const v=document.getElementById('fIn').value; if(v){setData({...data, files:[...data.files, v]}); document.getElementById('fIn').value=''}}} className="bg-primary text-white px-6 rounded font-bold transition-all hover:opacity-90" style={{backgroundColor:config.primaryColor}}>הוסף</button></div>
+                                    <div className="grid grid-cols-2 gap-3 mt-4">{data.files.map((f,i)=>(<div key={i} className="px-3 py-2 border bg-white rounded-lg flex items-center justify-between shadow-sm group">
+                                        {editFileIdx === i ? <input value={f} onChange={e=>{const n=[...data.files];n[i]=e.target.value;setData({...data, files:n})}} onBlur={()=>setEditFileIdx(-1)} className="flex-1 border-b outline-none text-xs" autoFocus/> : <span className="text-sm font-medium">{f}</span>}
+                                        <div className="flex gap-1"><button onClick={()=>setEditFileIdx(i)} className="text-slate-400 hover:text-blue-500 transition-all"><Icon name="Edit2" size={14}/></button><button onClick={()=>{const n=[...data.files];n.splice(i,1);setData({...data,files:n})}} className="text-red-400 hover:text-red-600 transition-all"><Icon name="X" size={14}/></button></div>
+                                    </div>))}</div>
+                                </div>
+                            )}
+
+                            {tab === 'tasks' && (
+                                <div className="h-full flex flex-col space-y-4 animate-fade-in">
+                                    <div className="flex gap-2"><input ref={taskInputRef} className="flex-1 border p-3 rounded-xl bg-white shadow-inner outline-none focus:ring-1 focus:ring-primary-500 transition-all" placeholder="משימה חדשה..." onKeyDown={e=>{if(e.key==='Enter'&&e.target.value){setData({...data, tasks:[...data.tasks,{id:crypto.randomUUID(),text:e.target.value,done:false,dueDate:''}]}); e.target.value=''}}}/><button onClick={addTask} className="bg-primary text-white px-5 rounded-xl shadow-lg transition-all hover:scale-105" style={{backgroundColor:config.primaryColor}}><Icon name="Plus"/></button></div>
+                                    <div className="flex-1 space-y-2 pr-1 hide-scrollbar">
+                                        {data.tasks.map((t,i)=>(<div key={t.id} className="flex items-center gap-3 p-3 border bg-white rounded-xl group transition-all hover:shadow-md animate-fade-in">
+                                            <input type="checkbox" checked={t.done} onChange={e=>{const n=[...data.tasks];n[i].done=e.target.checked;setData({...data, tasks:n})}} className="w-5 h-5 cursor-pointer accent-primary-600"/>
+                                            {editingTaskIdx === i ? <input value={t.text} onChange={e=>{const n=[...data.tasks];n[i].text=e.target.value;setData({...data, tasks:n})}} onBlur={()=>setEditingTaskIdx(-1)} className="flex-1 border-b outline-none text-sm font-bold" autoFocus/> : <span className={`flex-1 text-sm font-medium ${t.done?'line-through text-slate-300':''}`} onClick={()=>setEditingTaskIdx(i)}>{t.text}</span>}
+                                            <div className="flex items-center gap-2">
+                                                <div className="relative group/date"><input type="date" value={t.dueDate} onChange={e=>{const n=[...data.tasks];n[i].dueDate=e.target.value;setData({...data, tasks:n})}} className="absolute inset-0 opacity-0 cursor-pointer z-10"/><button className={`p-1.5 rounded-lg transition-colors ${t.dueDate?'text-primary-600':'text-slate-300'}`}><Icon name="Bell" size={16}/></button></div>
+                                                <button onClick={()=>setEditingTaskIdx(i)} className="p-1.5 text-slate-400 hover:text-blue-500 transition-all"><Icon name="Edit2" size={16}/></button>
+                                                <button onClick={()=>{const n=[...data.tasks];n.splice(i,1);setData({...data,tasks:n})}} className="text-slate-300 hover:text-red-500 transition-colors"><Icon name="Trash2" size={16}/></button>
+                                            </div>
+                                        </div>))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {tab === 'launch' && (
+                                <div className="grid grid-cols-2 md:grid-cols-3 gap-6 animate-fade-in">
+                                    {allQuickLinks.map((link,idx)=>(<button key={idx} onClick={()=>window.open(link.u)} className="flex flex-col items-center justify-center p-8 bg-white border-2 border-transparent hover:border-primary-400 hover:shadow-xl rounded-3xl transition-all group shadow-sm">
+                                        <div className="p-4 bg-slate-50 rounded-full mb-3 group-hover:bg-primary-50 transition-colors" style={{color:config.primaryColor}}><Icon name={link.i} size={32}/></div>
+                                        <span className="font-bold text-sm">{link.t}</span><span className="text-[10px] text-slate-400 mt-1 truncate w-full px-2 text-center">{link.u}</span>
+                                    </button>))}
+                                    {allQuickLinks.length===0 && <div className="col-span-full py-20 text-center text-slate-400">אין קישורים מוגדרים</div>}
+                                </div>
+                            )}
+
+                            {tab === 'secrets' && (
+                                <div className="space-y-8 animate-fade-in text-right">
+                                    <div className="bg-white p-4 border rounded-xl shadow-sm overflow-hidden">
+                                        <div className="flex justify-between items-center mb-4"><h4 className="font-bold text-xs text-slate-600 uppercase">פרטי גישה</h4><button onClick={()=>setData({...data, credentials:[...data.credentials, {platform:'',user:'',email:'',pass:''}]})} className="text-primary-600 text-xs font-bold hover:underline">+ הוסף שורה</button></div>
+                                        <div className="space-y-2">{data.credentials.map((c,i)=>(<div key={i} className="grid grid-cols-6 gap-2 pb-2 border-b last:border-0 items-center animate-fade-in">
+                                            {editCredIdx === i ? (
+                                                <React.Fragment>
+                                                    <input placeholder="פלטפורמה" value={c.platform} onChange={e=>{const n=[...data.credentials];n[i].platform=e.target.value;setData({...data, credentials:n})}} className="border p-1 rounded text-[10px]"/>
+                                                    <input placeholder="משתמש" value={c.user} onChange={e=>{const n=[...data.credentials];n[i].user=e.target.value;setData({...data, credentials:n})}} className="border p-1 rounded text-[10px]"/>
+                                                    <input placeholder="אימייל" value={c.email} onChange={e=>{const n=[...data.credentials];n[i].email=e.target.value;setData({...data, credentials:n})}} className="border p-1 rounded text-[10px]"/>
+                                                    <input placeholder="סיסמה" type="password" value={c.pass} onChange={e=>{const n=[...data.credentials];n[i].pass=e.target.value;setData({...data, credentials:n})}} className="border p-1 rounded text-[10px]"/>
+                                                    <button onClick={()=>setEditCredIdx(-1)} className="text-green-500 font-bold col-span-1 text-[10px] bg-green-50 rounded py-1">שמור</button>
+                                                </React.Fragment>
+                                            ) : (
+                                                <React.Fragment>
+                                                    <span className="text-[10px] truncate font-bold">{c.platform || '-'}</span><span className="text-[10px] truncate">{c.user || '-'}</span><span className="text-[10px] truncate">{c.email || '-'}</span><span className="text-[10px] truncate text-slate-300">•••••</span>
+                                                    <button onClick={()=>setEditCredIdx(i)} className="text-slate-400 hover:text-blue-500 transition-all"><Icon name="Edit2" size={14}/></button>
+                                                </React.Fragment>
+                                            )}
+                                            <button onClick={()=>{const n=[...data.credentials];n.splice(i,1);setData({...data,credentials:n})}} className="text-red-400 hover:text-red-600 transition-colors"><Icon name="X" size={14}/></button>
+                                        </div>))}</div>
+                                    </div>
+                                    <div className="bg-white p-4 border rounded-xl shadow-sm overflow-hidden">
+                                        <div className="flex justify-between items-center mb-4"><h4 className="font-bold text-xs text-slate-600 uppercase">מפתחות API</h4><button onClick={()=>setData({...data, apiKeys:[...data.apiKeys, {platform:'',key:'',notes:''}]})} className="text-primary-600 text-xs font-bold hover:underline">+ הוסף מפתח</button></div>
+                                        <div className="space-y-3">{data.apiKeys.map((k,i)=>(<div key={i} className="flex gap-2 items-center pb-2 border-b last:border-0 animate-fade-in">
+                                            {editKeyIdx === i ? (
+                                                <React.Fragment>
+                                                    <input placeholder="פלטפורמה" value={k.platform} onChange={e=>{const n=[...data.apiKeys];n[i].platform=e.target.value;setData({...data, apiKeys:n})}} className="w-1/5 border p-1 rounded text-[10px] font-bold"/>
+                                                    <input placeholder="Key" value={k.key} onChange={e=>{const n=[...data.apiKeys];n[i].key=e.target.value;setData({...data, apiKeys:n})}} className="flex-1 border p-1 rounded text-[10px]"/>
+                                                    <button onClick={()=>setEditKeyIdx(-1)} className="text-green-500 font-bold text-[10px] bg-green-50 px-2 rounded py-1">שמור</button>
+                                                </React.Fragment>
+                                            ) : (
+                                                <React.Fragment>
+                                                    <span className="w-1/5 text-[10px] font-bold truncate">{k.platform || '-'}</span>
+                                                    <div className="flex-1 relative" onClick={()=>navigator.clipboard.writeText(k.key)}><div className="bg-slate-100 p-1.5 rounded text-[10px] text-slate-400 tracking-widest text-center cursor-pointer truncate">••••••••••••••••</div></div>
+                                                    <button onClick={()=>setEditKeyIdx(i)} className="text-slate-400 hover:text-blue-500 transition-all"><Icon name="Edit2" size={14}/></button>
+                                                </React.Fragment>
+                                            )}
+                                            <button onClick={()=>{const n=[...data.apiKeys];n.splice(i,1);setData({...data,apiKeys:n})}} className="text-red-400 hover:text-red-600 transition-colors"><Icon name="X" size={14}/></button>
+                                        </div>))}</div>
+                                    </div>
+                                    <div className="text-right">
+                                        <label className="text-[10px] font-bold text-slate-400 mr-1 uppercase">הערות טכניות</label>
+                                        <textarea value={data.techNotes} onChange={e=>setData({...data, techNotes:e.target.value})} className="w-full border p-3 h-24 rounded-xl bg-slate-900 text-green-400 font-mono text-xs shadow-inner focus:ring-1 focus:ring-green-500 outline-none transition-all" placeholder="הערות נוספות..."/>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="p-5 border-t bg-white flex justify-between items-center transition-all">
+                            {data.id ? <button onClick={()=>deleteSystem(data.id)} className="text-red-500 font-bold hover:bg-red-50 px-6 py-2 rounded-xl transition-all">{config.labels.btnDelete}</button> : <div/>}
+                            <div className="flex gap-3"><button onClick={onClose} className="px-8 py-2 border rounded-xl font-bold text-slate-500 hover:bg-slate-50 transition-colors">{config.labels.btnCancel}</button><button onClick={handleSave} className="px-12 py-2 bg-primary text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition-all hover:scale-[1.02]" style={{backgroundColor:config.primaryColor}}>{config.labels.btnSave}</button></div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- MAIN APP ---
+
+        const App = () => {
+            const [systems, setSystems] = useState([]);
+            const [activities, setActivities] = useState([]);
+            const [config, setConfig] = useState(DEFAULT_CONFIG);
+            const [view, setView] = useState('dashboard');
+            const [listMode, setListMode] = useState('grid');
+            const [editingSystem, setEditingSystem] = useState(null);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [dailyQuote, setDailyQuote] = useState('');
+
+            useEffect(() => {
+                const s = localStorage.getItem(STORAGE_KEY);
+                const c = localStorage.getItem(CONFIG_KEY);
+                const a = localStorage.getItem(ACTIVITY_KEY);
+                if (s) setSystems(JSON.parse(s)); else setSystems([INITIAL_DEMO]);
+                if (c) {
+                    const parsed = JSON.parse(c);
+                    setConfig(prev => ({...DEFAULT_CONFIG, ...parsed, labels: {...DEFAULT_CONFIG.labels, ...(parsed.labels || {})}}));
+                }
+                if (a) setActivities(JSON.parse(a));
+                setDailyQuote(DEV_QUOTES[Math.floor(Math.random() * DEV_QUOTES.length)]);
+            }, []);
+
+            useEffect(() => {
+                document.documentElement.style.setProperty('--primary-color', config.primaryColor);
+                document.documentElement.style.setProperty('--primary-50', config.primaryColor + '15');
+                document.documentElement.style.setProperty('--app-bg', config.appBg);
+                document.documentElement.style.setProperty('--card-bg', config.cardBg);
+                document.documentElement.style.setProperty('--sidebar-bg', config.sidebarBg);
+                document.documentElement.style.setProperty('--app-text', config.appText);
+                document.documentElement.style.setProperty('--font-family', config.fontFamily);
+                document.documentElement.style.setProperty('--base-font-size', `${config.fontSize}px`);
+
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(systems));
+                localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+                localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activities));
+            }, [systems, config, activities]);
+
+            const logActivity = (text, type='info') => {
+                const newLog = { id: crypto.randomUUID(), text, time: new Date().toISOString(), type };
+                setActivities(prev => [newLog, ...prev].slice(0, 50));
+            };
+
+            const saveSystemHandler = (sys) => {
+                const now = new Date().toISOString();
+                if (sys.id) setSystems(prev => prev.map(s => s.id === sys.id ? {...sys, lastUpdated: now} : s));
+                else setSystems(prev => [...prev, {...sys, id: crypto.randomUUID(), lastUpdated: now, created: now}]);
+                logActivity(sys.id ? `עודכנה המערכת: ${sys.name}` : `נוצרה מערכת חדשה: ${sys.name}`, 'success');
+                setEditingSystem(null);
+            };
+
+            const deleteSystem = (id) => {
+                if(confirm('למחוק את המערכת?')) {
+                    const name = systems.find(s=>s.id===id)?.name;
+                    setSystems(prev => prev.filter(s => s.id !== id));
+                    logActivity(`נמחקה מערכת: ${name}`, 'error');
+                    setEditingSystem(null);
+                }
+            };
+
+            return (
+                <div className="flex h-screen w-full relative" style={{color: 'var(--app-text)', backgroundColor: 'var(--app-bg)'}}>
+                    <aside className="w-64 border-l border-slate-200 flex flex-col shadow-xl z-20 transition-all" style={{backgroundColor: 'var(--sidebar-bg)'}}>
+                        <div className="p-6 text-center">
+                            <div className="w-16 h-16 mx-auto bg-primary rounded-2xl flex items-center justify-center text-white mb-3 shadow-lg overflow-hidden" style={{backgroundColor: config.primaryColor}}>
+                                {config.logo ? <img src={config.logo} className="w-full h-full object-cover" /> : <Icon name="Zap" size={32}/>}
+                            </div>
+                            <h1 className="font-bold text-lg">{config.appName}</h1>
+                            <p className="text-xs text-slate-500 mt-1">{config.slogan}</p>
+                        </div>
+                        <div className="h-px bg-slate-100 mx-6 mb-4"></div>
+                        <nav className="flex-1 px-4 space-y-2">
+                            {[ {id:'dashboard',l:config.labels.menuDash,i:'LayoutDashboard'}, {id:'list',l:config.labels.menuList,i:'Layers'}, {id:'settings',l:config.labels.menuSettings,i:'Settings'} ].map(m => (
+                                <button key={m.id} onClick={()=>setView(m.id)} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${view===m.id?'bg-primary-50 text-primary-600 font-bold shadow-sm':'text-slate-400 hover:bg-slate-50'}`} style={view===m.id?{color:config.primaryColor, backgroundColor:config.primaryColor+'15'}:{}}><Icon name={m.i} size={18}/> {m.l}</button>
+                            ))}
+                        </nav>
+                        <div className="p-4 border-t border-slate-100 text-center"><a href="./PandaFolio.html" target="_blank" className="flex items-center justify-center gap-2 bg-slate-900 text-white p-3 rounded-xl hover:bg-slate-800 text-sm transition-all shadow-lg"><Icon name="Eye" size={16}/> Portfolio</a></div>
+                    </aside>
+
+                    <main className="flex-1 flex flex-col min-w-0 relative overflow-hidden">
+                        <header className="h-24 px-8 flex items-center bg-white border-b border-slate-200 z-10 flex-none shadow-sm transition-all" style={{backgroundColor: 'var(--card-bg)'}}>
+                            <div className="flex flex-col">
+                                <h2 className="text-2xl font-bold leading-tight">{view==='dashboard'?config.labels.titleDash:view==='list'?config.labels.titleList:config.labels.titleSettings}</h2>
+                                <p className="text-sm text-slate-500 font-medium">{config.labels.headerSlogan}</p>
+                            </div>
+                            <div className="flex-1"></div>
+                            <span className="text-sm font-bold text-slate-400 ml-6 select-none">{new Date().toLocaleDateString('he-IL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                            <div className="w-10 h-10 rounded-full bg-slate-900 border-2 border-white shadow-md flex items-center justify-center font-bold text-white group cursor-pointer overflow-hidden transition-all hover:scale-105"><Icon name="User" size={20}/></div>
+                        </header>
+                        <div className="flex-1 overflow-y-auto p-8 relative flex flex-col animate-fade-in">
+                            {view === 'dashboard' ? (
+                                <Dashboard systems={systems} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setEditingSystem={setEditingSystem} config={config} dailyQuote={dailyQuote} logActivity={logActivity} activities={activities} />
+                            ) : view === 'list' ? (
+                                <SystemList systems={systems} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setEditingSystem={setEditingSystem} config={config} listMode={listMode} setListMode={setListMode} />
+                            ) : (
+                                <SettingsView config={config} setConfig={setConfig} />
+                            )}
+                        </div>
+                        <footer className="h-12 bg-white border-t border-slate-100 flex items-center justify-center text-[10px] text-slate-400 uppercase tracking-widest transition-all" style={{backgroundColor: 'var(--card-bg)'}}>{config.copyright}</footer>
+                    </main>
+                    {editingSystem && (
+                        <SystemForm 
+                            system={editingSystem} 
+                            onClose={()=>setEditingSystem(null)} 
+                            saveSystem={saveSystemHandler} 
+                            deleteSystem={deleteSystem} 
+                            config={config} 
+                            logActivity={logActivity} 
+                        />
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
